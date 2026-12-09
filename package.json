@@ -2,7 +2,7 @@
   "name": "donburi-checks",
   "private": true,
   "scripts": {
-    "test": "node tests/inventory.test.cjs && node tests/frontend.test.cjs"
+    "test": "node tests/inventory.test.cjs && node tests/frontend.test.cjs && node tests/regressions.test.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

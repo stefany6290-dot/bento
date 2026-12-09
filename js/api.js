@@ -13,7 +13,17 @@
   let refreshing;
   function session(){try{return JSON.parse(sessionStorage.getItem(sessionKey)||'null')}catch{return null}}
   function saveSession(value){sessionStorage.setItem(sessionKey,JSON.stringify(value))}
-  async function auth(path,body){const r=await fetch(base+'/auth/v1/'+path,{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.msg||d.error_description||d.message||'登入失敗');saveSession({...d,expires_at:Date.now()/1000+d.expires_in});return session()}
+  async function requestJson(url,options){
+    let response;try{response=await fetch(url,options)}catch{throw Error('無法連線到伺服器，請檢查網路後重試。')}
+    return responseJson(response);
+  }
+  async function responseJson(r){
+    const raw=await r.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error(r.ok?'伺服器回傳格式異常，請稍後重試':`連線暫時異常（HTTP ${r.status}），請稍後重試。`)}
+    if(!r.ok)throw Error(data.msg||data.error_description||data.message||`連線暫時異常（HTTP ${r.status}）`);
+    return data;
+  }
+  async function auth(path,body){const d=await requestJson(base+'/auth/v1/'+path,{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body)});saveSession({...d,expires_at:Date.now()/1000+d.expires_in});return session()}
   function demoStore(){try{return JSON.parse(localStorage.getItem(storeKey))||{config:{...defaults},paused:false,orders:[]}}catch{throw Error('瀏覽器無法保存展示資料，請允許本機儲存或改用一般瀏覽模式。')}}
   function peakAt(time,c){return time>=c.lunchStart&&time<c.lunchEnd||time>=c.dinnerStart&&time<c.dinnerEnd}
   // 單一製作隊列：先從取餐期限往前預留預約區間，再把即時單放入空檔。
@@ -101,7 +111,7 @@
   }
   const dateOf=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
   let queueReady=demo;
-  async function rpc(b){if(demo)return demoCall(b);if(!configured)throw Error('尚未設定 Supabase，請參考 README');if((b.action==='create'||b.action==='update'&&b.status==='preparing')&&!queueReady)throw Error('資料庫排單保護尚未啟用，請先執行 Supabase SQL 更新');let s=session();if(s?.expires_at<Date.now()/1000+60){refreshing ||= auth('token?grant_type=refresh_token',{refresh_token:s.refresh_token}).finally(()=>refreshing=null);try{s=await refreshing}catch{sessionStorage.removeItem(sessionKey);throw Error('登入已到期，請重新登入')}}const headers={apikey:key,'Content-Type':'application/json'};if(s?.access_token)headers.Authorization='Bearer '+s.access_token;else if(key.startsWith('eyJ'))headers.Authorization='Bearer '+key;const r=await fetch(base+'/rest/v1/rpc/shop_api',{method:'POST',headers,body:JSON.stringify({b})});const d=await r.json();if(!r.ok)throw Error(d.message||'暫時無法連線');if(b.action==='read')queueReady=d.queueVersion===2;return d}
+  async function rpc(b){if(demo)return demoCall(b);if(!configured)throw Error('尚未設定 Supabase，請參考 README');if((b.action==='create'||b.action==='update'&&b.status==='preparing')&&!queueReady)throw Error('資料庫排單保護尚未啟用，請先執行 Supabase SQL 更新');let s=session();if(s?.expires_at<Date.now()/1000+60){refreshing ||= auth('token?grant_type=refresh_token',{refresh_token:s.refresh_token}).finally(()=>refreshing=null);try{s=await refreshing}catch{sessionStorage.removeItem(sessionKey);throw Error('登入已到期，請重新登入')}}const headers={apikey:key,'Content-Type':'application/json'};if(s?.access_token)headers.Authorization='Bearer '+s.access_token;else if(key.startsWith('eyJ'))headers.Authorization='Bearer '+key;const d=await requestJson(base+'/rest/v1/rpc/shop_api',{method:'POST',headers,body:JSON.stringify({b})});if(b.action==='read')queueReady=d.queueVersion===2;return d}
   async function login(email,password){if(demo){saveSession({demo:true});return}await auth('token?grant_type=password',{email,password});try{await rpc({action:'read',staff:true})}catch(e){sessionStorage.removeItem(sessionKey);throw e}}
   async function logout(){const s=session();sessionStorage.removeItem(sessionKey);if(configured&&s?.access_token){try{await fetch(base+'/auth/v1/logout',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+s.access_token}})}catch{ /* 本機登入資訊已清除。 */ }}}
   window.BentoAPI={rpc,login,logout,session,demo,configured,defaults,dateKey,peakAt,slotsFor,schedule,slotCapacity};
