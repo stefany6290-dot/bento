@@ -1,0 +1,11 @@
+{
+  "name": "donburi-checks",
+  "private": true,
+  "scripts": {
+    "test": "node tests/inventory.test.cjs && node tests/frontend.test.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "jsdom": "31.0.1"
+  }
+}
