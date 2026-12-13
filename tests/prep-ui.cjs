@@ -27,7 +27,9 @@ module.exports=async function testPrep(call,db){
  assert($('[data-item="102"]').textContent.includes('剩餘 15 份'));
  const draft=$('[data-pqty="103"]');draft.value=8;draft.dispatchEvent(new pos.Event('input',{bubbles:true}));
  const customer=await page('index.html'),c=s=>customer.document.querySelector(s);
+ assert(!c('#products').textContent.includes('剩 '));
  c('.product[data-product="41"]').click();
+ assert(!c('#product-dialog').textContent.includes('可選 '));
  assert(c('[data-side="炒豆芽"]').disabled);
  c('[data-side="高麗菜"]').click();c('[data-action="add-product"]').click();
  c('.product[data-product="1"]').click();

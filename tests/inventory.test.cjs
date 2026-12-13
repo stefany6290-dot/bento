@@ -2,7 +2,7 @@ const {PGlite}=require('@electric-sql/pglite');const fs=require('fs'),assert=req
 (async()=>{const db=new PGlite();
 // 固定台北 13:05，避免非營業時段執行測試失敗。
 const fixed=sql=>sql.replaceAll('now()',"(timestamptz '2026-12-13 13:05:00+08')");
-await db.exec(fixed(`create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;create table public.staff_users(user_id uuid);insert into staff_users values('00000000-0000-0000-0000-000000000001');create table shop_settings(id int,config jsonb);insert into shop_settings values(1,'{"minutes":3,"soldOut":[],"capacity":15}');create table menu_items(id int);insert into menu_items values(1),(2),(41);create table shop_orders(id uuid primary key,day date,status text,source text,payload jsonb);
+await db.exec(fixed(`create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;create table public.staff_users(user_id uuid);insert into staff_users values('00000000-0000-0000-0000-000000000001');create table shop_settings(id int,config jsonb,paused boolean default false);insert into shop_settings values(1,'{"minutes":3,"soldOut":[],"capacity":15}');create table menu_items(id int);insert into menu_items values(1),(2),(41);create table shop_orders(id uuid primary key,day date,status text,source text,payload jsonb,created timestamptz default now());
 create function shop_api(b jsonb) returns jsonb language plpgsql set search_path=public as $$declare act text:=b->>'action';r jsonb;begin
 if act='create' then
 insert into shop_orders values((b->>'requestId')::uuid,(now() at time zone 'Asia/Taipei')::date,'pending',coalesce(b->>'source','online'),jsonb_build_object('created',now(),'items',b->'items','slot',nullif(b->>'slot','asap'))) on conflict do nothing;return jsonb_build_object('id',b->>'requestId');
@@ -14,34 +14,42 @@ const call=async b=>(await db.query('select shop_api($1::jsonb) r',[JSON.stringi
 const batch=changes=>({action:'prep',day:'2026-12-13',changes});
 const init=(id,qty)=>({id,qty,mode:'initial'});
 await fail(batch([init(100,10)]),/權限/);
+await fail({action:'read',staff:true,ordersOnly:true},/店家權限/);
 await staff();
 await db.exec("insert into menu_items values(9),(21),(30);insert into shop_inventory values('2026-12-12',100,15,2)");
 await fail(batch([init(100,10),init(130,4)]),/份數/);
-assert.deepEqual((await call({action:'read'})).inventory,{});
+assert.deepEqual((await call({action:'read',staff:true})).inventory,{});
 await call(batch([init(100,3),init(115,6),init(116,8),init(120,9)]));
 let v5=await call({action:'read',staff:true});
 assert.equal(v5.yesterday[100],15);assert.equal(v5.prepVersion,5);
 assert.equal(v5.changes.length,4);
+const guest=await call({action:'read'});
+assert(!('inventory' in guest)&&!('changes' in guest)&&!('yesterday' in guest));
+assert.deepEqual(guest.availableSides,['高麗菜','花椰菜','玉米']);
 await fail(batch([init(100,1)]),/已變動/);
 let main={id:1,qty:2,sides:['高麗菜','花椰菜','玉米']};
 let ticket={...order(40),prepVersion:5,items:[main,{id:30,qty:1,sides:[]},{id:41,qty:1,sides:['高麗菜']}]};
 await call(ticket);await call(ticket);
-v5=await call({action:'read',track:id(40)});
+v5=await call({action:'read',staff:true,track:id(40)});
+const trackedGuest=await call({action:'read',track:id(40)});
+assert(!('inventory' in trackedGuest)&&!('prepDebit' in trackedGuest.order));
+const board=await call({action:'read',staff:true,ordersOnly:true});
+assert.equal(board.orders.length,1);assert.equal(board.queuePlan.rows.length,1);assert(!board.slots&&!board.inventory);
 assert.equal(v5.inventory[100].remaining,0);assert.equal(v5.inventory[115].remaining,3);assert.equal(v5.inventory[120].remaining,7);
 assert.deepEqual(v5.order.items[2].sides,['高麗菜']);assert([1,9,21,30].every(i=>v5.config.soldOut.includes(i)));
 await fail({...ticket,requestId:id(41)},/庫存不足/);
 await call({action:'update',id:id(40),status:'cancelled'});
-v5=await call({action:'read'});assert.equal(v5.inventory[100].remaining,3);assert.equal(v5.inventory[115].remaining,6);
+v5=await call({action:'read',staff:true});assert.equal(v5.inventory[100].remaining,3);assert.equal(v5.inventory[115].remaining,6);
 await call(batch([{id:100,mode:'loss',qty:1,expected:3,left:3}]));
 await fail(batch([{id:100,mode:'add',qty:5,expected:3,left:3}]),/已變動/);
 await call(batch([{id:100,mode:'add',qty:5,expected:3,left:2}]));
-assert.equal((await call({action:'read'})).inventory[100].remaining,7);
+assert.equal((await call({action:'read',staff:true})).inventory[100].remaining,7);
 console.log('PASS: shared recipe, sides, single side, atomic batch, rollback, yesterday, changes, stale stock, release');
 await require("./prep-ui.cjs")(call,db);
 await db.exec("truncate shop_inventory,shop_orders;insert into shop_inventory values('2026-12-13',0,0,0);select set_config('test.uid','',false)");
-await fail({action:'inventory',itemId:1,quantity:3,mode:'initial'},/店家權限/);await staff();await call({action:'inventory',itemId:1,quantity:3,mode:'initial'});await fail({action:'inventory',itemId:1,quantity:3,mode:'initial'},/已設定/);await call(order(1,2));let r=await call({action:'read',track:id(1)});assert.equal(r.inventory['1'].remaining,1);assert.equal(r.trackingEstimate.ahead,0);await call(order(1,2));assert.equal((await call({action:'read'})).inventory['1'].remaining,1);await fail(order(2,2),/庫存不足/);await call(order(2));assert((await call({action:'read'})).config.soldOut.includes(1));await call({action:'update',id:id(1),status:'cancelled'});assert.equal((await call({action:'read'})).inventory['1'].remaining,2);await call({action:'inventory',itemId:1,quantity:2,mode:'add'});await call({action:'inventory',itemId:1,quantity:1,mode:'loss'});assert.equal((await call({action:'read'})).inventory['1'].remaining,3);
-await call({action:'service',minutes:3,pendingLimit:1,maxWait:30});await fail(order(3),/未接單已達/);assert.equal((await call({action:'read'})).inventory['1'].remaining,3);
-await call({action:'service',minutes:3,pendingLimit:5,maxWait:3});await fail(order(4),/等待超過/);assert.equal((await call({action:'read'})).inventory['1'].remaining,3);assert.equal((await db.query('select count(*) n from shop_orders')).rows[0].n,2);
+await fail({action:'inventory',itemId:1,quantity:3,mode:'initial'},/店家權限/);await staff();await call({action:'inventory',itemId:1,quantity:3,mode:'initial'});await fail({action:'inventory',itemId:1,quantity:3,mode:'initial'},/已設定/);await call(order(1,2));let r=await call({action:'read',staff:true,track:id(1)});assert.equal(r.inventory['1'].remaining,1);assert.equal(r.trackingEstimate.ahead,0);await call(order(1,2));assert.equal((await call({action:'read',staff:true})).inventory['1'].remaining,1);await fail(order(2,2),/庫存不足/);await call(order(2));assert((await call({action:'read',staff:true})).config.soldOut.includes(1));await call({action:'update',id:id(1),status:'cancelled'});assert.equal((await call({action:'read',staff:true})).inventory['1'].remaining,2);await call({action:'inventory',itemId:1,quantity:2,mode:'add'});await call({action:'inventory',itemId:1,quantity:1,mode:'loss'});assert.equal((await call({action:'read',staff:true})).inventory['1'].remaining,3);
+await call({action:'service',minutes:3,pendingLimit:1,maxWait:30});await fail(order(3),/未接單已達/);assert.equal((await call({action:'read',staff:true})).inventory['1'].remaining,3);
+await call({action:'service',minutes:3,pendingLimit:5,maxWait:3});await fail(order(4),/等待超過/);assert.equal((await call({action:'read',staff:true})).inventory['1'].remaining,3);assert.equal((await db.query('select count(*) n from shop_orders')).rows[0].n,2);
 
 await call({action:'update',id:id(2),status:'cancelled'});
 await call({action:'service',capacity:15,minutes:3,pendingLimit:3,maxWait:30,opens:'10:00',closes:'20:00'});
@@ -49,7 +57,7 @@ await call({action:'inventory',itemId:1,mode:'add',quantity:20});
 await call({action:'inventory',itemId:41,mode:'initial',quantity:12});
 const meal=n=>({...order(n),items:[{id:1,qty:1,sides:['高麗菜','花椰菜','玉米']}]});
 const dinner=n=>({...meal(n),slot:'2026-12-13T18:00:00+08:00'});
-const read=()=>call({action:'read'});
+const read=()=>call({action:'read',staff:true});
 await fail({...dinner(9),slot:'2026-12-13T23:45:00+08:00'},/營業時間/);
 for(let n=10;n<=12;n++)await call(dinner(n));
 r=await read();assert.equal(r.rulesVersion,4);assert.equal(r.pendingCount,0);
@@ -71,7 +79,7 @@ console.log('PASS: 3 dinner reservations + immediate, slot 5→2, shared sides 1
 await db.exec('truncate shop_orders');
 const venue=(n,qty=1)=>({...order(n,qty),source:'onsite',slot:''});
 const reserve=(n,slot='18:00',qty=1)=>({...order(n,qty),source:'online',slot:'2026-12-13T'+slot+':00+08:00'});
-const check=async n=>(await call({action:'read',track:id(n)})).order;
+const check=async n=>(await call({action:'read',staff:true,track:id(n)})).order;
 await call(reserve(51));
 await db.exec("select set_config('test.uid','',false)");
 await fail({action:'accept',id:id(51)},/店家權限/);

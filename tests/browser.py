@@ -1,9 +1,10 @@
-import os
+import os,time
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'))
- page=b.new_page(viewport={'width':1440,'height':900})
+ ctx=b.new_context(viewport={'width':1440,'height':900})
+ page=ctx.new_page()
  page.set_default_timeout(3500)
  page.on('pageerror',lambda e: print('ERR',e))
  def mock(route):
@@ -26,6 +27,7 @@ with sync_playwright() as pw:
  page.set_viewport_size({'width':1440,'height':900})
  page.goto('https://local.test/index.html')
  page.click('.product[data-product="0"]')
+ assert '剩 ' not in page.locator('#products').inner_text()
  cb=page.get_by_label('高麗菜')
  cb.check();cb.focus()
  page.wait_for_timeout(4400)
@@ -34,13 +36,27 @@ with sync_playwright() as pw:
  for v in ['玉米','花椰菜']:page.get_by_label(v).check()
  page.click('[data-action="add-product"]')
  opts=page.locator('#pickup-slot').inner_text()
- print(opts[:110],opts[-35:]);assert '剩 2 份' in opts and '23:45' not in opts
+ print(opts[:110],opts[-35:]);assert '時段尚餘 5 份' in opts and '23:45' not in opts
  page.select_option('#pickup-slot','asap')
  page.fill('#phone','07')
  assert page.locator('#checkout').is_disabled()
  page.fill('#phone','007')
  assert page.locator('#checkout').is_enabled()
+ board=ctx.new_page()
+ board.route('**/*',mock)
+ board.clock.set_fixed_time('2026-12-13T05:05:00Z')
+ board.goto('https://local.test/pos.html')
+ board.click('[data-action="demo-login"]')
+ board.click('[data-staff-view="orders"]')
+ board.fill('#order-search','007')
+ board.wait_for_timeout(1100)
+ start=time.monotonic()
  page.click('#checkout')
+ board.bring_to_front()
+ board.get_by_text('電話末三碼：007',exact=False).wait_for(timeout=2400)
+ print('Focused search, new order visible after',round(time.monotonic()-start,2),'seconds')
+ assert board.locator('#order-search').input_value()=='007'
+ board.close()
  page.get_by_text('等待店家接單，尚未開始製作').wait_for()
  assert '分鐘後可取餐' not in page.locator('body').inner_text()
  print('tracking pending pass')

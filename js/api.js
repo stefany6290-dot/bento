@@ -61,10 +61,19 @@
   function slotsFor(s){const slots=[];if(!openNow(s.config))return slots;const day=dateKey();if(!peakAt(localTime(),s.config)&&s.orders.filter(immediatePending).length<s.config.pendingLimit)slots.push({time:'asap',remaining:null});for(let n=0;n<96;n++){const hh=String(Math.floor(n/4)).padStart(2,'0'),mm=String(n%4*15).padStart(2,'0');const time=`${day}T${hh}:${mm}:00+08:00`;if(hh+":"+mm>s.config.closes||Date.parse(time)<=Date.now())continue;const used=s.orders.filter(o=>o.day===day&&o.status!=='cancelled'&&o.source==='online'&&o.slot===time).reduce((a,o)=>a+o.items.reduce((b,i)=>b+i.qty,0),0);slots.push({time,remaining:Math.min(Math.max(0,Math.min(s.config.capacity,Math.max(1,Math.floor(15/s.config.minutes)))-used),slotCapacity(s.orders,s.config.minutes,time))})}return slots}
   function demoCall(b){const s=demoStore();s.config={...defaults,...s.config};s.inventory ||= {};const inv=s.inventory[dateKey()] ||= {};s.config.soldOut=BentoMenu.menu.filter(m=>!(inv[m.id]?.remaining>0)).map(m=>m.id);let response={ok:true};const staff=!!session()?.demo;
     if(b.action==='read'){
+      if(b.ordersOnly){
+        if(!staff||!b.staff)throw Error('需要店家權限');
+        return {ordersOnly:true,queueVersion:2,day:dateKey(),orders:s.orders.filter(o=>o.day===dateKey()),queuePlan:schedule(s.orders,s.config.minutes),paused:s.paused,config:s.config,pendingCount:s.orders.filter(immediatePending).length};
+      }
       const queue=s.orders.filter(o=>o.day===dateKey()&&['pending','preparing'].includes(o.status)&&(!o.slot||Date.parse(o.slot)<=Date.now())).reduce((a,o)=>a+o.items.reduce((n,i)=>n+i.qty,0),0);
       const plan=schedule(s.orders,s.config.minutes);const probe={id:'__estimate__',day:dateKey(),status:'pending',created:new Date().toISOString(),items:[{qty:1}],pickup:2147483647};const estimate=schedule([...s.orders,probe],s.config.minutes).rows.find(o=>o.id===probe.id);const data={config:s.config,paused:s.paused,slots:slotsFor(s),wait:Math.max(1,Math.ceil((Date.parse(estimate.end)-Date.now())/60000)),queueVersion:2,acceptVersion:1,featureVersion:3,rulesVersion:4,inventory:inv,pendingCount:s.orders.filter(immediatePending).length};
       if(b.track){const o=s.orders.find(o=>o.id===b.track);data.order=o?{...o,phone:undefined}:null;const idx=plan.rows.findIndex(r=>r.id===o?.id);if(idx>=0)data.trackingEstimate={...plan.rows[idx],ahead:idx,asOf:plan.asOf}}
       if(b.staff){if(!staff)throw Error('請先登入店家工作台');data.orders=s.orders;data.queuePlan=plan}
+      if(!b.staff){
+        delete data.inventory;
+        data.availableSides=[];data.canAddSides=(inv[41]?.remaining||0)>=3;data.canAddPair=(inv[41]?.remaining||0)>=2;
+        if(data.order){delete data.order.inventoryDay;delete data.order.reservedSides}
+      }
       return data;
     }
     if(['service','pause','update','inventory','accept','earlyStart'].includes(b.action)&&!staff)throw Error('需要店家權限');

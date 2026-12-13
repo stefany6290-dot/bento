@@ -46,6 +46,16 @@ begin
  -- Existing legacy stock stays in use through the end of that Taipei day.
  shared:=not exists(select 1 from public.shop_inventory where day=d and item_id<100);
  is_staff:=exists(select 1 from public.staff_users where user_id=auth.uid());
+ -- Fast path for the POS order board. Never expose this feed to guests.
+ if act='read' and coalesce((b->>'ordersOnly')::boolean,false) then
+  if not is_staff or not coalesce((b->>'staff')::boolean,false) then raise exception '需要店家權限';end if;
+  select coalesce(jsonb_agg((to_jsonb(o)-'payload')||o.payload order by o.created),'[]'),
+         coalesce(jsonb_agg((to_jsonb(o)-'payload')||o.payload) filter(where o.status in ('pending','preparing')),'[]')
+    into tracked,jobs from public.shop_orders o where o.day=d;
+  return jsonb_build_object('ordersOnly',true,'queueVersion',2,'orders',tracked,
+    'day',d,'pendingCount',immediate_count,'queuePlan',public._shop_schedule(jobs,(cfg->>'minutes')::int,now()),
+    'paused',(select s.paused from public.shop_settings s where s.id=1),'config',cfg);
+ end if;
  -- Keep accepted reservations in the scheduling queue until actual production begins.
  if act in ('accept','earlyStart') then
   if not is_staff then raise exception '需要店家權限';end if;
@@ -244,6 +254,24 @@ begin
    end loop;
   end if;
   result:=result||jsonb_build_object('slots',options,'rulesVersion',4,'config',(result->'config')||jsonb_build_object('opens',to_char(opens,'HH24:MI'),'closes',to_char(closes,'HH24:MI')));
+  if not (is_staff and coalesce((b->>'staff')::boolean,false)) then
+   -- Customers see only availability. Slot capacity is independent of ingredient balances.
+   result:=result-'inventory'-'changes'-'yesterday'-'orders'-'queuePlan';
+   if shared then
+    select coalesce(jsonb_agg(id),'[]') into sold from public.menu_items
+     where (result->'config'->'soldOut') @> jsonb_build_array(id)
+      or (id between 0 and 7 or id between 20 and 29) and
+        (select count(*) from generate_series(115,120) k where (inv->k::text->>'remaining')::int>0)<3;
+    result:=jsonb_set(result,'{config,soldOut}',sold);
+   end if;
+   result:=result||jsonb_build_object('availableSides',
+     (select coalesce(jsonb_agg(greens[k-114] order by k),'[]') from generate_series(115,120) k where (inv->k::text->>'remaining')::int>0),
+     'canAddSides',shared or coalesce((inv->'41'->>'remaining')::int,0)>=3,
+     'canAddPair',shared or coalesce((inv->'41'->>'remaining')::int,0)>=2);
+   if jsonb_typeof(result->'order')='object' then
+    result:=jsonb_set(result,'{order}',(result->'order')-'prepDebit'-'reservedSides'-'inventoryDay');
+   end if;
+  end if;
   tracked:=result->'order';
   if tracked is not null and tracked<>'null'::jsonb and tracked->>'status' in('pending','preparing') then
    select coalesce(jsonb_agg((to_jsonb(o)-'payload')||o.payload),'[]') into jobs from public.shop_orders o where day=(tracked->>'day')::date and status in('pending','preparing');
