@@ -53,3 +53,4 @@ body[data-platform="staff"] .topbar nav button{font-size:14px;padding:7px 12px}b
 #prep-dialog p{margin:14px 0}#prep-error{color:#a4412f}
 @media(max-width:1060px){
 .prep-stats{grid-template-columns:repeat(2,1fr);gap:8px}.prep-stats button:not(.primary){padding:10px}.prep-row{grid-template-columns:1fr 1fr auto;gap:9px;padding:13px}.prep-name{grid-column:span 2}.prep-pill{grid-column:3;grid-row:1;justify-self:end}.prep-head{display:none}.prep-qty:before{content:'備料 ';font-size:13px}.prep-qty input{width:60px;padding:8px 3px}.prep-tools input{max-width:none;width:100%}.prep-tools button:not(.primary){padding:8px;font-size:14px}.prep-tools{padding:12px}.prep-save{font-size:13px;padding:10px;flex-wrap:nowrap}.prep-save button{white-space:nowrap}.prep-row button:not(.primary){padding:8px}.prep-top h1{font-size:27px}.prep-left{font-size:14px}}
+.tag.accepted{background:#e1ecf7;color:#255172}

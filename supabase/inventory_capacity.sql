@@ -42,10 +42,29 @@ begin
  closes:=coalesce(cfg->>'closes','20:00')::time;
  cutoff:=(d+closes) at time zone 'Asia/Taipei';
  slot_limit:=least(coalesce((cfg->>'capacity')::int,15),greatest(1,15/greatest(1,(cfg->>'minutes')::int)));
- select count(*) into immediate_count from public.shop_orders where day=d and status='pending' and coalesce(payload->>'slot','') in ('','asap');
+ select count(*) into immediate_count from public.shop_orders where day=d and status='pending' and source='online' and coalesce(payload->>'slot','') in ('','asap');
  -- Existing legacy stock stays in use through the end of that Taipei day.
  shared:=not exists(select 1 from public.shop_inventory where day=d and item_id<100);
  is_staff:=exists(select 1 from public.staff_users where user_id=auth.uid());
+ -- Keep accepted reservations in the scheduling queue until actual production begins.
+ if act in ('accept','earlyStart') then
+  if not is_staff then raise exception '需要店家權限';end if;
+  select * into old from public.shop_orders where id=(b->>'id')::uuid and day=d and source='online' and status='pending' for update;
+  if not found or coalesce(old.payload->>'slot','') in ('','asap') then raise exception '請選擇今日尚未製作的預約單';end if;
+  update public.shop_orders set payload=payload||jsonb_build_object('acceptedAt',coalesce(payload->>'acceptedAt',now()::text)) where id=old.id;
+  if act='earlyStart' then
+   if exists(select 1 from public.shop_orders where day=d and status='preparing') then raise exception '目前有餐點製作中，請先接單等候';end if;
+   select sum((x->>'qty')::int)*(cfg->>'minutes')::int into n from jsonb_array_elements(old.payload->'items') x;
+   if now()+make_interval(mins=>n)>cutoff then raise exception '製作時間超出營業時間';end if;
+   perform public.shop_api_core_v1(jsonb_build_object('action','update','id',old.id,'status','preparing'));
+   update public.shop_orders set payload=payload||jsonb_build_object('productionStartedAt',now(),'productionMinutes',n) where id=old.id;
+   select coalesce(jsonb_agg((to_jsonb(o)-'payload')||o.payload),'[]') into jobs from public.shop_orders o where day=d and status in ('pending','preparing');
+   plan:=public._shop_schedule(jobs,(cfg->>'minutes')::int,now());
+   if not (plan->>'feasible')::boolean then raise exception '提前製作會影響其他預約，請先接單等候';end if;
+   if exists(select 1 from jsonb_array_elements(plan->'rows') r where r->>'kind'='immediate' and (r->>'end')::timestamptz>least(cutoff,now()+make_interval(mins=>coalesce((cfg->>'maxWait')::int,30)))) then raise exception '提前製作會使即時單等候過久，請先接單等候';end if;
+  end if;
+  return jsonb_build_object('ok',true,'queueVersion',2,'featureVersion',3);
+ end if;
  if act='prep' then
   if not is_staff then raise exception '需要店家權限';end if;
   if not shared or (b->>'day')::date is distinct from d then raise exception '備料日期或版本已變更，請重新整理';end if;
@@ -98,7 +117,7 @@ begin
    -- 店家現場單也納入容量，避免把線上暫停當成無限現場接單。
    if local_now<opens or local_now>=closes then raise exception '目前非營業時間';end if;
    if b->>'source'='onsite' or coalesce(b->>'slot','') in ('','asap') then
-    if immediate_count>=coalesce((cfg->>'pendingLimit')::int,3) then raise exception '即時未接單已達上限，請選預約時段';end if;
+    if b->>'source' is distinct from 'onsite' and immediate_count>=coalesce((cfg->>'pendingLimit')::int,3) then raise exception '即時未接單已達上限，請選預約時段';end if;
    else
     pickup_at:=(b->>'slot')::timestamptz;
     if pickup_at<=now() or pickup_at>cutoff or mod(extract(epoch from pickup_at),900)<>0 then raise exception '請選擇營業時間內的有效時段';end if;
@@ -168,6 +187,19 @@ begin
   if coalesce(b->>'slot','asap')='asap' or b->>'source'='onsite' then
    if ceil(extract(epoch from ((result->'queueEstimate'->>'end')::timestamptz-now()))/60)>coalesce((cfg->>'maxWait')::int,30) then raise exception '即時單預估等待超過上限，請選較晚預約時段';end if;
   end if;
+  if b->>'source'='onsite' then
+   update public.shop_orders set payload=payload||jsonb_build_object('acceptedAt',now())
+    where id=(result->>'id')::uuid and source='onsite' and day=d and status='pending';
+   if (result->'queueEstimate'->>'start')::timestamptz<=now()
+    and not exists(select 1 from public.shop_orders where day=d and status='preparing') then
+    select coalesce(jsonb_agg((to_jsonb(o)-'payload')||o.payload),'[]') into jobs from public.shop_orders o where day=d and status in ('pending','preparing');
+    plan:=public._shop_schedule(jobs,(cfg->>'minutes')::int,now());
+    if (plan->>'feasible')::boolean and plan->'rows'->0->>'id'=result->>'id' then
+     perform public.shop_api_queue_v2(jsonb_build_object('action','update','id',result->>'id','status','preparing'));
+     result:=result||jsonb_build_object('started',true);
+    end if;
+   end if;
+  end if;
  elsif act='update' and b->>'status'='cancelled' and old.status='pending' and old.payload?'inventoryDay' then
   if old.payload?'prepDebit' then
    for i in select key::int id,value::int qty from jsonb_each_text(old.payload->'prepDebit') loop
@@ -221,7 +253,7 @@ begin
    result:=result||jsonb_build_object('trackingEstimate',jsonb_build_object('start',row_plan->'start','end',row_plan->'end','ahead',ahead,'asOf',now()));
   end if;
  end if;
- return result||jsonb_build_object('featureVersion',3);
+ return result||jsonb_build_object('featureVersion',3,'acceptVersion',1);
 end;$$;
 revoke all on function public.shop_api(jsonb) from public;
 grant execute on function public.shop_api(jsonb) to anon,authenticated;

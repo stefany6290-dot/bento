@@ -56,18 +56,18 @@
     const boundaries=[Date.parse(slot),...reserved.map(o=>Date.parse(o.slot))].filter(t=>t>=Date.parse(slot));
     return Math.max(0,Math.min(99,...boundaries.map(t=>Math.floor((t-Date.parse(plan.busyUntil))/(minutes*60000))-reserved.filter(o=>Date.parse(o.slot)<=t).reduce((n,o)=>n+o.items.reduce((m,i)=>m+i.qty,0),0))));
   }
-  const immediatePending=o=>o.day===dateKey()&&o.status==='pending'&&(!o.slot||o.slot==='asap');
+  const immediatePending=o=>o.source!=='onsite'&&o.day===dateKey()&&o.status==='pending'&&(!o.slot||o.slot==='asap');
   const openNow=c=>localTime()>=c.opens&&localTime()<c.closes;
   function slotsFor(s){const slots=[];if(!openNow(s.config))return slots;const day=dateKey();if(!peakAt(localTime(),s.config)&&s.orders.filter(immediatePending).length<s.config.pendingLimit)slots.push({time:'asap',remaining:null});for(let n=0;n<96;n++){const hh=String(Math.floor(n/4)).padStart(2,'0'),mm=String(n%4*15).padStart(2,'0');const time=`${day}T${hh}:${mm}:00+08:00`;if(hh+":"+mm>s.config.closes||Date.parse(time)<=Date.now())continue;const used=s.orders.filter(o=>o.day===day&&o.status!=='cancelled'&&o.source==='online'&&o.slot===time).reduce((a,o)=>a+o.items.reduce((b,i)=>b+i.qty,0),0);slots.push({time,remaining:Math.min(Math.max(0,Math.min(s.config.capacity,Math.max(1,Math.floor(15/s.config.minutes)))-used),slotCapacity(s.orders,s.config.minutes,time))})}return slots}
   function demoCall(b){const s=demoStore();s.config={...defaults,...s.config};s.inventory ||= {};const inv=s.inventory[dateKey()] ||= {};s.config.soldOut=BentoMenu.menu.filter(m=>!(inv[m.id]?.remaining>0)).map(m=>m.id);let response={ok:true};const staff=!!session()?.demo;
     if(b.action==='read'){
       const queue=s.orders.filter(o=>o.day===dateKey()&&['pending','preparing'].includes(o.status)&&(!o.slot||Date.parse(o.slot)<=Date.now())).reduce((a,o)=>a+o.items.reduce((n,i)=>n+i.qty,0),0);
-      const plan=schedule(s.orders,s.config.minutes);const probe={id:'__estimate__',day:dateKey(),status:'pending',created:new Date().toISOString(),items:[{qty:1}],pickup:2147483647};const estimate=schedule([...s.orders,probe],s.config.minutes).rows.find(o=>o.id===probe.id);const data={config:s.config,paused:s.paused,slots:slotsFor(s),wait:Math.max(1,Math.ceil((Date.parse(estimate.end)-Date.now())/60000)),queueVersion:2,featureVersion:3,rulesVersion:4,inventory:inv,pendingCount:s.orders.filter(immediatePending).length};
+      const plan=schedule(s.orders,s.config.minutes);const probe={id:'__estimate__',day:dateKey(),status:'pending',created:new Date().toISOString(),items:[{qty:1}],pickup:2147483647};const estimate=schedule([...s.orders,probe],s.config.minutes).rows.find(o=>o.id===probe.id);const data={config:s.config,paused:s.paused,slots:slotsFor(s),wait:Math.max(1,Math.ceil((Date.parse(estimate.end)-Date.now())/60000)),queueVersion:2,acceptVersion:1,featureVersion:3,rulesVersion:4,inventory:inv,pendingCount:s.orders.filter(immediatePending).length};
       if(b.track){const o=s.orders.find(o=>o.id===b.track);data.order=o?{...o,phone:undefined}:null;const idx=plan.rows.findIndex(r=>r.id===o?.id);if(idx>=0)data.trackingEstimate={...plan.rows[idx],ahead:idx,asOf:plan.asOf}}
       if(b.staff){if(!staff)throw Error('請先登入店家工作台');data.orders=s.orders;data.queuePlan=plan}
       return data;
     }
-    if(['service','pause','update','inventory'].includes(b.action)&&!staff)throw Error('需要店家權限');
+    if(['service','pause','update','inventory','accept','earlyStart'].includes(b.action)&&!staff)throw Error('需要店家權限');
     if(b.action==='inventory'){
       const id=Number(b.itemId),n=Number(b.quantity);if(!BentoMenu.menu.some(m=>m.id===id)||!Number.isInteger(n)||n<0||n>9999)throw Error('餐點或份數錯誤');
       if(b.mode==='initial'){if(inv[id])throw Error('今日已設定備料，請使用追加或損耗');inv[id]={prepared:n,remaining:n}}
@@ -82,7 +82,17 @@
       if(!(b.opens<b.closes))throw Error('營業開始時間需早於結束時間');
       s.config={opens:b.opens,closes:b.closes,pendingLimit:b.pendingLimit,maxWait:b.maxWait,capacity:b.capacity,minutes:b.minutes,soldOut:b.soldOut,lunchStart:b.lunchStart,lunchEnd:b.lunchEnd,dinnerStart:b.dinnerStart,dinnerEnd:b.dinnerEnd};
     }else if(b.action==='pause')s.paused=!!b.value;
-    else if(b.action==='update'){
+    else if(['accept','earlyStart'].includes(b.action)){
+      const o=s.orders.find(x=>x.id===b.id&&x.day===dateKey()&&x.source==='online'&&x.status==='pending'&&x.slot&&x.slot!=='asap');
+      if(!o)throw Error('請選擇今日尚未製作的預約單');
+      o.acceptedAt ||= new Date().toISOString();
+      if(b.action==='earlyStart'){
+        if(s.orders.some(r=>r.day===dateKey()&&r.status==='preparing'))throw Error('目前有餐點製作中，請先接單等候');
+        o.status='preparing';o.productionStartedAt=new Date().toISOString();o.productionMinutes=o.items.reduce((n,i)=>n+i.qty,0)*s.config.minutes;
+        const next=schedule(s.orders,s.config.minutes),close=Date.parse(dateKey()+'T'+s.config.closes+':00+08:00');
+        if(!next.feasible||next.rows.some(r=>Date.parse(r.end)>close||r.kind==='immediate'&&Date.parse(r.end)>Date.now()+s.config.maxWait*60000))throw Error('提前製作會影響其他訂單或超出營業時間，請先接單等候');
+      }
+    }else if(b.action==='update'){
       const o=s.orders.find(o=>o.id===b.id);if(!o)throw Error('找不到訂單');const next=b.status||o.status;
       const allowed={pending:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['completed','cancelled'],completed:[],cancelled:[]};
       if(['completed','cancelled'].includes(o.status)||next!==o.status&&!allowed[o.status].includes(next))throw Error('狀態已變更，請重新整理');
@@ -102,13 +112,19 @@
       const phone=onsite?'':String(b.phone??'');if(!onsite&&!/^[0-9]{3}$/.test(phone))throw Error('請輸入電話末三碼（3 位數字）');
       if(!Array.isArray(b.items)||!b.items.length||b.items.length>20)throw Error('請選擇 1–20 筆餐點');
       const items=b.items.map(i=>{const m=BentoMenu.menu.find(m=>m.id===i.id);if(!m||s.config.soldOut.includes(i.id))throw Error('有餐點已售完，請調整購物車');if(!Number.isInteger(i.qty)||i.qty<1||i.qty>99)throw Error('餐點數量錯誤');const noSides=!!i.noSides&&m.category==='定食';const needed=m.category==='單點'||noSides?0:[11,19].includes(m.id)?2:3;const sides=noSides?[]:i.sides;if(!Array.isArray(sides)||sides.length!==needed||new Set(sides).size!==needed||!sides.every(v=>BentoMenu.sides.includes(v)))throw Error('配菜數量錯誤');return {...m,price:m.price-(noSides?20:0),qty:i.qty,sides,noSides}});
-      if(!openNow(s.config))throw Error("目前非營業時間");if((onsite||b.slot==="asap")&&s.orders.filter(immediatePending).length>=s.config.pendingLimit)throw Error('未接單已達上限，請稍後再試');const demand={};items.forEach(i=>demand[i.id]=(demand[i.id]||0)+i.qty);const reservedSides=items.reduce((n,i)=>n+i.qty*i.sides.length,0);if(reservedSides)demand[41]=(demand[41]||0)+reservedSides;for(const id in demand)if(!inv[id]||inv[id].remaining<demand[id])throw Error('庫存不足，請重新選購');
+      if(!openNow(s.config))throw Error("目前非營業時間");if(!onsite&&b.slot==="asap"&&s.orders.filter(immediatePending).length>=s.config.pendingLimit)throw Error('未接單已達上限，請稍後再試');const demand={};items.forEach(i=>demand[i.id]=(demand[i.id]||0)+i.qty);const reservedSides=items.reduce((n,i)=>n+i.qty*i.sides.length,0);if(reservedSides)demand[41]=(demand[41]||0)+reservedSides;for(const id in demand)if(!inv[id]||inv[id].remaining<demand[id])throw Error('庫存不足，請重新選購');
       const amount=items.reduce((n,i)=>n+i.qty,0);if(amount>99)throw Error('單筆最多99份');
       if(!onsite){const slot=slotsFor(s).find(x=>x.time===b.slot);if(!slot)throw Error('請重新選擇有效取餐時間');if(slot.remaining!==null&&slot.remaining<amount)throw Error('此時段名額不足，請選其他時段')}
       const o={reservedSides,inventoryDay:dateKey(),id:b.requestId,day:dateKey(),created:new Date().toISOString(),seq:s.orders.length+1,pickup:Math.max(0,...s.orders.filter(o=>o.day===dateKey()).map(o=>o.pickup))+1,status:'pending',paid:onsite?1:0,source:onsite?'onsite':'online',items,total:items.reduce((n,i)=>n+i.price*i.qty,0),slot:onsite||b.slot==='asap'?null:b.slot,phone,note:String(b.note||'').slice(0,300)};s.orders.push(o);const plan=schedule(s.orders,s.config.minutes);const estimate=plan.rows.find(r=>r.id===o.id);
       if(o.slot&&!plan.feasible)throw Error('此時段製作產能不足，請選較晚的預約時間');
       if(estimate&&Date.parse(estimate.end)>Date.parse(dateKey()+"T"+s.config.closes+":00+08:00"))throw Error('今日製作隊列已滿');
-      if(!o.slot&&Math.ceil((Date.parse(estimate.end)-Date.now())/60000)>s.config.maxWait)throw Error('即時單預估等待超過上限，請改選預約');for(const id in demand)inv[id].remaining-=demand[id];response={id:o.id,queueEstimate:estimate};
+      if(!o.slot&&Math.ceil((Date.parse(estimate.end)-Date.now())/60000)>s.config.maxWait)throw Error('即時單預估等待超過上限，請改選預約');for(const id in demand)inv[id].remaining-=demand[id];if(onsite){
+        o.acceptedAt=o.created;
+        if(plan.feasible&&plan.rows[0]?.id===o.id&&Date.parse(estimate.start)<=Date.now()){
+          o.status='preparing';o.productionStartedAt=o.created;o.productionMinutes=amount*s.config.minutes;
+        }
+      }
+      response={id:o.id,queueEstimate:estimate,started:o.status==='preparing'};
     }else throw Error('無效操作');
     localStorage.setItem(storeKey,JSON.stringify(s));return response;
   }
