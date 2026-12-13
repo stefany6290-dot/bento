@@ -50,7 +50,8 @@ with sync_playwright() as pw:
  page.fill('#order-search','007')
  page.get_by_text('電話末三碼：007',exact=False).wait_for()
  page.click('[data-next="preparing"]')
- page.locator('#sticker-dialog').wait_for()
+ page.locator('.tag.preparing').wait_for()
+ assert page.locator('dialog[open],#sticker-print').count()==0
  page.goto(url)
  page.get_by_text('分鐘後可取餐').wait_for()
  print('preparing pass')
@@ -76,8 +77,8 @@ with sync_playwright() as pw:
  page.click('[data-next="ready"]')
  page.once('dialog',lambda dialog:dialog.accept())
  page.click('[data-early]')
- page.locator('#sticker-dialog').wait_for()
- page.click('[data-action="close-sticker"]')
+ page.locator('.tag.preparing').wait_for()
+ assert page.locator('dialog[open],#sticker-print').count()==0
  page.click('[data-next="ready"]')
  page.click('[data-staff-view="prep"]')
  page.locator('[data-pqty="39"]').fill('10')
@@ -89,8 +90,8 @@ with sync_playwright() as pw:
   page.click('[data-action="add-product"]')
   page.click('#checkout')
  onsite()
- page.locator('#sticker-dialog').wait_for()
- page.click('[data-action="close-sticker"]')
+ page.locator('.tag.preparing').wait_for()
+ assert page.locator('dialog[open],#sticker-print').count()==0
  onsite()
  page.locator('.tag.accepted').wait_for()
  assert page.locator('.tag.preparing').count()==1
