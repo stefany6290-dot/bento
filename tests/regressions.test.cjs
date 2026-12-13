@@ -1,6 +1,6 @@
 const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('assert');
 const tick=()=>new Promise(r=>setTimeout(r,15));
-function page(file='index.html',url='https://test.invalid/'+file){const dom=new JSDOM(fs.readFileSync(file,'utf8'),{url,runScripts:'outside-only'}),w=dom.window;w.setInterval=()=>0;w.BENTO_CONFIG={demoWhenUnconfigured:true};w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};w.confirm=()=>true;for(const f of ['js/menu.js','js/api.js'])w.eval(fs.readFileSync(f,'utf8'));return dom}
+function page(file='index.html',url='https://test.invalid/'+file){const dom=new JSDOM(fs.readFileSync(file,'utf8'),{url,runScripts:'outside-only'}),w=dom.window;w.setInterval=()=>0;w.BENTO_CONFIG={demoWhenUnconfigured:true};w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};w.confirm=()=>true;for(const f of ['js/menu.js','js/api.js','js/prep.js'])w.eval(fs.readFileSync(f,'utf8'));return dom}
 const app=w=>w.eval(fs.readFileSync('js/app.js','utf8'));
 (async()=>{
  // All sold out, then restocked: recommendation must return without a page reload.
@@ -8,7 +8,7 @@ const app=w=>w.eval(fs.readFileSync('js/app.js','utf8'));
  // A read already in flight must not suppress the fresh read after inventory is saved.
  {const d=page('pos.html'),w=d.window;await w.BentoAPI.login();const api=w.BentoAPI,real=api.rpc;let held,blocked=false;
  api.rpc=async b=>{if(b.action==='read'&&blocked){blocked=false;const stale=await real(b);return new Promise(resolve=>held=()=>resolve(stale))}return real(b)};
- app(w);await tick();w.document.querySelector('[data-staff-view="settings"]').click();await tick();blocked=true;w.document.querySelector('[data-staff-view="settings"]').click();await tick();const f=w.document.querySelector('.inventory-form');f.querySelector('input').value=5;f.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();held();await tick();await tick();assert(w.document.querySelector('.inventory-form').textContent.includes('剩餘 5 份'));d.window.close()}
+ app(w);await tick();w.document.querySelector('[data-staff-view="prep"]').click();await tick();blocked=true;w.document.querySelector('[data-staff-view="prep"]').click();await tick();const f=w.document.querySelector('[data-pqty="0"]');f.value=5;f.dispatchEvent(new w.Event('input',{bubbles:true}));w.document.querySelector('#prep-save').click();await tick();held();await tick();await tick();assert(w.document.querySelector('[data-item="0"]').textContent.includes('剩餘 5 份'));d.window.close()}
  // A stale response from the previous tracking link must not replace the newly requested order.
  {const id1='00000000-0000-4000-8000-000000000001',id2='00000000-0000-4000-8000-000000000002';const d=page('index.html','https://test.invalid/index.html?track='+id1+'#tracking'),w=d.window;let release;const cfg=w.BentoAPI.defaults;
  w.BentoAPI.rpc=async b=>{const response={queueVersion:2,config:cfg,slots:[],order:{id:b.track,pickup:b.track===id1?1:2,day:'2026-12-09',status:'pending',items:[],paid:0,total:0}};if(b.track===id1)return new Promise(r=>release=()=>r(response));return response};

@@ -25,3 +25,31 @@ body[data-platform="staff"] .topbar nav button{font-size:14px;padding:7px 12px}b
 .queue-estimate{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;margin:12px 0;background:#edf3e9;border-left:4px solid #49684c;border-radius:8px;color:#35543e}.queue-estimate span{font-size:.9rem}.queue-risk{background:#ffeded;color:#8c2020;border-color:#ad3636}
 
 .inventory-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #d9dfd3}.inventory-form>div{flex:1;min-width:180px}.inventory-form small{display:block}.inventory-form input{width:90px}.inventory-form select{max-width:160px}#sticker-dialog{max-width:95vw;width:420px}.sticker{background:white;color:#111;border:1px dashed #777;padding:14px;margin:15px auto;width:300px;font-size:16px}.sticker h2{font-size:22px}.sticker h3{font-size:20px}.sticker p{margin:6px 0}.sticker-controls{margin-bottom:20px}@media print{body:has(#sticker-dialog[open])>*:not(#sticker-dialog){display:none!important}#sticker-dialog[open]{display:block!important;position:static;width:62mm;max-width:none;margin:0;padding:0;border:0;background:white;box-shadow:none}#sticker-dialog .sticker-controls{display:none!important}.sticker{box-sizing:border-box;width:58mm;margin:0;padding:2mm;border:0;font-size:12px;break-after:page;page-break-after:always}.sticker:last-child{break-after:auto}.sticker h2{font-size:16px}.sticker h3{font-size:14px}}
+
+/* 今日備料 */
+.prep button:not(.primary),.prep input{border:1px solid var(--line);border-radius:12px;background:#fffdf9;padding:10px 13px;color:var(--ink);font:inherit}
+.prep button.selected{background:#e2ecdf;border-color:#6b9074}
+.prep button:disabled{opacity:.55}
+.prep-top,.prep-tools,.prep-save,.prep-name,.prep-stats button{display:flex;align-items:center;gap:10px}
+.prep-top,.prep-tools,.prep-save{justify-content:space-between;flex-wrap:wrap}
+.prep-top h1{margin:0;font-size:32px}.prep small{display:block;color:#5c6f60;font-size:14px}
+.prep-top svg{width:18px;height:18px;vertical-align:middle;stroke:currentColor;fill:none}
+.prep-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+.prep-stats button:not(.primary){text-align:left;padding:18px 12px;background:#fffdf8cf;font-size:15px}
+.prep-stats button.selected{box-shadow:inset 0 0 0 2px #698b73}
+.prep-stats i{display:grid;place-items:center;border-radius:13px;width:44px;height:44px}
+.prep-stats svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.prep-stats b{display:block;font-size:23px}.prep-table{overflow:hidden}
+.prep-tools{padding:16px}.prep-tools input{max-width:230px}
+.prep-tools button:not(.primary){padding:8px 12px;border:none}
+.prep-row{display:grid;grid-template-columns:30% 17% 21% 17% 15%;align-items:center;padding:14px 18px;border-top:1px solid var(--line)}
+.prep-head{background:#edf1e8;font-size:14px}
+.prep-name svg{flex:none;width:43px;height:43px;stroke:none}
+.prep-row input{width:88%;max-width:95px;text-align:center}
+.prep-left progress{display:block;width:77%;margin-top:6px;height:7px;border:none;border-radius:8px;overflow:hidden;accent-color:var(--tone)}
+.prep-left progress::-webkit-progress-bar{background:#e0e6df}.prep-left progress::-webkit-progress-value{background:var(--tone)}
+.prep-pill{background:var(--tint);color:var(--tone);font-size:14px;padding:5px 9px;border-radius:9px;justify-self:start}
+.prep-save{position:sticky;bottom:10px;padding:12px 18px;background:#fffdf8f7;margin-top:15px;z-index:2;font-size:15px}
+#prep-dialog p{margin:14px 0}#prep-error{color:#a4412f}
+@media(max-width:1060px){
+.prep-stats{grid-template-columns:repeat(2,1fr);gap:8px}.prep-stats button:not(.primary){padding:10px}.prep-row{grid-template-columns:1fr 1fr auto;gap:9px;padding:13px}.prep-name{grid-column:span 2}.prep-pill{grid-column:3;grid-row:1;justify-self:end}.prep-head{display:none}.prep-qty:before{content:'備料 ';font-size:13px}.prep-qty input{width:60px;padding:8px 3px}.prep-tools input{max-width:none;width:100%}.prep-tools button:not(.primary){padding:8px;font-size:14px}.prep-tools{padding:12px}.prep-save{font-size:13px;padding:10px;flex-wrap:nowrap}.prep-save button{white-space:nowrap}.prep-row button:not(.primary){padding:8px}.prep-top h1{font-size:27px}.prep-left{font-size:14px}}

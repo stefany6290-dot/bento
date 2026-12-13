@@ -1,3 +1,5 @@
+> **第五版備料**　請先讀 [新版啟用說明](FEATURE_UPDATE.md)。正式前後台共用庫存，測試版的模擬下單和重設按鈕不會加入正式站。
+
 > **新功能更新**：備料庫存、自動售完、等待資訊、防爆單與餐盒貼紙已加入。請依 [啟用步驟與規則](FEATURE_UPDATE.md) 執行 `supabase/inventory_capacity.sql` 並設定今日備料；未執行前維持舊版接單。
 
 > **預約保護排單更新**：本次加入預留製作區間、即時／現場單填入空檔與 SQL 接單順序檢查。請先在既有 Supabase 專案執行 [reservation_protection.sql](supabase/reservation_protection.sql)，再使用更新後的網站。完整步驟見 [更新說明](UPDATE_INSTRUCTIONS.md)。未完成資料庫更新時，新版前端會暫停新增訂單與開始製作，既有訂單仍可查閱與追蹤。
