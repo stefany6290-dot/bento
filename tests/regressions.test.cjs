@@ -4,7 +4,7 @@ function page(file='index.html',url='https://test.invalid/'+file){const dom=new 
 const app=w=>w.eval(fs.readFileSync('js/app.js','utf8'));
 (async()=>{
  // All sold out, then restocked: recommendation must return without a page reload.
- {const d=page(),w=d.window;app(w);await tick();assert(w.document.querySelector('#recommend-result').textContent.includes('售完'));await w.BentoAPI.login();await w.BentoAPI.rpc({action:'inventory',itemId:0,mode:'initial',quantity:3});w.dispatchEvent(new w.Event('hashchange'));await tick();assert(w.document.querySelector('#recommend-result').textContent.includes('燒肉丼'));d.window.close()}
+ {const d=page(),w=d.window;app(w);await tick();assert(w.document.querySelector('#recommend-result').textContent.includes('售完'));await w.BentoAPI.login();await w.BentoAPI.rpc({action:'inventory',itemId:41,mode:'initial',quantity:9});await w.BentoAPI.rpc({action:'inventory',itemId:0,mode:'initial',quantity:3});w.dispatchEvent(new w.Event('hashchange'));await tick();assert(w.document.querySelector('#recommend-result').textContent.includes('燒肉丼'));d.window.close()}
  // A read already in flight must not suppress the fresh read after inventory is saved.
  {const d=page('pos.html'),w=d.window;await w.BentoAPI.login();const api=w.BentoAPI,real=api.rpc;let held,blocked=false;
  api.rpc=async b=>{if(b.action==='read'&&blocked){blocked=false;const stale=await real(b);return new Promise(resolve=>held=()=>resolve(stale))}return real(b)};
