@@ -18,6 +18,7 @@ module.exports=async function testPrep(call,db){
  const pos=await page('pos.html'),$=s=>pos.document.querySelector(s);
  $('[data-staff-view="prep"]').click();await wait();
  assert.equal(pos.document.querySelectorAll('[data-item]').length,23);
+ assert.equal(pos.document.querySelectorAll('.prep svg').length,0);
  $('[data-prep="copy"]').click();$('#prep-dialog form button').click();
  assert.equal($('[data-pqty="101"]').value,11);
  const input=$('[data-pqty="102"]');input.value=15;input.dispatchEvent(new pos.Event('input',{bubbles:true}));
@@ -32,7 +33,7 @@ module.exports=async function testPrep(call,db){
  c('.product[data-product="1"]').click();
  for(const side of ['高麗菜','花椰菜','玉米'])c('[data-side="'+side+'"]').click();
  c('[data-action="add-product"]').click();
- for(const [sel,val,event] of [['#phone','0900000000','input'],['#pickup-slot','asap','change']]){
+ for(const [sel,val,event] of [['#phone','007','input'],['#pickup-slot','asap','change']]){
   c(sel).value=val;c(sel).dispatchEvent(new customer.Event(event,{bubbles:true}))
  }
  assert(!c('#checkout').disabled);c('#checkout').click();await wait();await wait();

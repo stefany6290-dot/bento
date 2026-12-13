@@ -36,7 +36,10 @@ with sync_playwright() as pw:
  opts=page.locator('#pickup-slot').inner_text()
  print(opts[:110],opts[-35:]);assert '剩 2 份' in opts and '23:45' not in opts
  page.select_option('#pickup-slot','asap')
- page.fill('#phone','0900000000')
+ page.fill('#phone','07')
+ assert page.locator('#checkout').is_disabled()
+ page.fill('#phone','007')
+ assert page.locator('#checkout').is_enabled()
  page.click('#checkout')
  page.get_by_text('等待店家接單，尚未開始製作').wait_for()
  assert '分鐘後可取餐' not in page.locator('body').inner_text()
@@ -44,6 +47,8 @@ with sync_playwright() as pw:
  url=page.url
  page.goto('https://local.test/pos.html')
  page.click('[data-staff-view="orders"]')
+ page.fill('#order-search','007')
+ page.get_by_text('電話末三碼：007',exact=False).wait_for()
  page.click('[data-next="preparing"]')
  page.locator('#sticker-dialog').wait_for()
  page.goto(url)

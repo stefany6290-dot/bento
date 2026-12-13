@@ -99,7 +99,7 @@
     }else if(b.action==='create'){
       if(s.orders.some(o=>o.id===b.requestId))return {id:b.requestId};
       const onsite=b.source==='onsite';if(onsite&&!staff)throw Error('現場點餐需要店家登入');if(!onsite&&s.paused)throw Error('目前暫停線上接單');
-      const phone=String(b.phone||'').replace(/[\s()-]/g,'');if(!onsite&&!/^0\d{8,9}$/.test(phone))throw Error('請輸入有效的聯絡電話');
+      const phone=onsite?'':String(b.phone??'');if(!onsite&&!/^[0-9]{3}$/.test(phone))throw Error('請輸入電話末三碼（3 位數字）');
       if(!Array.isArray(b.items)||!b.items.length||b.items.length>20)throw Error('請選擇 1–20 筆餐點');
       const items=b.items.map(i=>{const m=BentoMenu.menu.find(m=>m.id===i.id);if(!m||s.config.soldOut.includes(i.id))throw Error('有餐點已售完，請調整購物車');if(!Number.isInteger(i.qty)||i.qty<1||i.qty>99)throw Error('餐點數量錯誤');const noSides=!!i.noSides&&m.category==='定食';const needed=m.category==='單點'||noSides?0:[11,19].includes(m.id)?2:3;const sides=noSides?[]:i.sides;if(!Array.isArray(sides)||sides.length!==needed||new Set(sides).size!==needed||!sides.every(v=>BentoMenu.sides.includes(v)))throw Error('配菜數量錯誤');return {...m,price:m.price-(noSides?20:0),qty:i.qty,sides,noSides}});
       if(!openNow(s.config))throw Error("目前非營業時間");if((onsite||b.slot==="asap")&&s.orders.filter(immediatePending).length>=s.config.pendingLimit)throw Error('未接單已達上限，請稍後再試');const demand={};items.forEach(i=>demand[i.id]=(demand[i.id]||0)+i.qty);const reservedSides=items.reduce((n,i)=>n+i.qty*i.sides.length,0);if(reservedSides)demand[41]=(demand[41]||0)+reservedSides;for(const id in demand)if(!inv[id]||inv[id].remaining<demand[id])throw Error('庫存不足，請重新選購');

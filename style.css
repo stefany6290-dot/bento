@@ -33,18 +33,18 @@ body[data-platform="staff"] .topbar nav button{font-size:14px;padding:7px 12px}b
 .prep-top,.prep-tools,.prep-save,.prep-name,.prep-stats button{display:flex;align-items:center;gap:10px}
 .prep-top,.prep-tools,.prep-save{justify-content:space-between;flex-wrap:wrap}
 .prep-top h1{margin:0;font-size:32px}.prep small{display:block;color:#5c6f60;font-size:14px}
-.prep-top svg{width:18px;height:18px;vertical-align:middle;stroke:currentColor;fill:none}
+
 .prep-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
-.prep-stats button:not(.primary){text-align:left;padding:18px 12px;background:#fffdf8cf;font-size:15px}
+.prep-stats button:not(.primary){justify-content:center;text-align:center;padding:18px 12px;background:#fffdf8cf;font-size:15px}
 .prep-stats button.selected{box-shadow:inset 0 0 0 2px #698b73}
-.prep-stats i{display:grid;place-items:center;border-radius:13px;width:44px;height:44px}
-.prep-stats svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}
+
+
 .prep-stats b{display:block;font-size:23px}.prep-table{overflow:hidden}
 .prep-tools{padding:16px}.prep-tools input{max-width:230px}
 .prep-tools button:not(.primary){padding:8px 12px;border:none}
 .prep-row{display:grid;grid-template-columns:30% 17% 21% 17% 15%;align-items:center;padding:14px 18px;border-top:1px solid var(--line)}
 .prep-head{background:#edf1e8;font-size:14px}
-.prep-name svg{flex:none;width:43px;height:43px;stroke:none}
+
 .prep-row input{width:88%;max-width:95px;text-align:center}
 .prep-left progress{display:block;width:77%;margin-top:6px;height:7px;border:none;border-radius:8px;overflow:hidden;accent-color:var(--tone)}
 .prep-left progress::-webkit-progress-bar{background:#e0e6df}.prep-left progress::-webkit-progress-value{background:var(--tone)}
