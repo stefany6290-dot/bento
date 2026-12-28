@@ -54,3 +54,28 @@ body[data-platform="staff"] .topbar nav button{font-size:14px;padding:7px 12px}b
 @media(max-width:1060px){
 .prep-stats{grid-template-columns:repeat(2,1fr);gap:8px}.prep-stats button:not(.primary){padding:10px}.prep-row{grid-template-columns:1fr 1fr auto;gap:9px;padding:13px}.prep-name{grid-column:span 2}.prep-pill{grid-column:3;grid-row:1;justify-self:end}.prep-head{display:none}.prep-qty:before{content:'備料 ';font-size:13px}.prep-qty input{width:60px;padding:8px 3px}.prep-tools input{max-width:none;width:100%}.prep-tools button:not(.primary){padding:8px;font-size:14px}.prep-tools{padding:12px}.prep-save{font-size:13px;padding:10px;flex-wrap:nowrap}.prep-save button{white-space:nowrap}.prep-row button:not(.primary){padding:8px}.prep-top h1{font-size:27px}.prep-left{font-size:14px}}
 .tag.accepted{background:#e1ecf7;color:#255172}
+
+/* Menu and sales controls */
+@media screen {
+ body{background:#f7f6f1}
+ .glass,.topbar{background:#fff;border:1px solid #dedfd6;border-radius:12px;box-shadow:none;backdrop-filter:none}
+ .topbar{border-radius:0}
+ .catalog-tools,.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+ .catalog-tools .search{flex:1;min-width:125px}
+ .products{gap:10px}
+ .product{min-height:120px;padding:14px}
+ .product h3{margin:3px 0 8px}
+ .product .product-bottom{margin-top:auto}
+ .filters label{display:flex;align-items:center;gap:8px;font-size:15px}
+ .filters input,.filters select{width:auto;min-height:44px;padding:6px 10px;border:1px solid #bec8be;background:white;color:#294332;border-radius:8px;font:inherit}
+ .bar-col{min-width:max-content}
+ .analytics>*{min-width:0}
+ .tabs button,.side-nav button,.catalog-tools button{min-height:44px}
+ @media(max-width:700px){
+  .catalog-tools .tabs{width:100%;gap:4px}
+  .catalog-tools .tabs button{padding:6px 10px}
+  .filters label{flex:1 1 180px}
+  .filters input,.filters select{flex:1;min-width:0}
+  .product{padding:12px}
+ }
+}
